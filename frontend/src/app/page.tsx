@@ -59,9 +59,9 @@ export default function DashboardPage() {
 
   if (eventsError) console.error('[page] events error:', eventsError);
 
-  const events        = eventsData?.data  ?? [];
+  const events        = useMemo(() => eventsData?.data ?? [], [eventsData?.data]);
   const totalEvents   = eventsData?.total ?? 0;
-  const heatmapPoints = heatmapData?.data ?? [];
+  const heatmapPoints = useMemo(() => heatmapData?.data ?? [], [heatmapData?.data]);
 
   const timelineDates = useMemo(() => {
     if (!events.length) {

@@ -18,14 +18,14 @@ import { useAuthStore } from '@/store/authStore';
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
 const loginSchema = z.object({
-  email:    z.string().email('Enter a valid email'),
+  email: z.string().email('Enter a valid email'),
   password: z.string().min(1, 'Password is required'),
 });
 
 const registerSchema = z.object({
-  name:             z.string().min(3, 'Name must be at least 3 characters'),
-  email:            z.string().email('Enter a valid email'),
-  password:         z.string().min(6, 'Password must be at least 6 characters'),
+  name: z.string().min(3, 'Name must be at least 3 characters'),
+  email: z.string().email('Enter a valid email'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
   confirm_password: z.string(),
 }).refine((d) => d.password === d.confirm_password, {
   message: 'Passwords do not match',
@@ -36,23 +36,23 @@ const otpSchema = z.object({
   otp: z.string().length(6, 'OTP must be 6 digits').regex(/^\d+$/, 'OTP must be numeric only'),
 });
 
-type LoginForm    = z.infer<typeof loginSchema>;
+type LoginForm = z.infer<typeof loginSchema>;
 type RegisterForm = z.infer<typeof registerSchema>;
-type OtpForm      = z.infer<typeof otpSchema>;
-type Tab          = 'login' | 'register' | 'otp';
+type OtpForm = z.infer<typeof otpSchema>;
+type Tab = 'login' | 'register' | 'otp';
 
 interface Props { onClose: () => void; }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function AuthModal({ onClose }: Props) {
-  const [tab, setTab]               = useState<Tab>('login');
-  const [pendingEmail, setPending]  = useState('');
-  const [showPass, setShowPass]     = useState(false);
-  const [showConf, setShowConf]     = useState(false);
-  const [err, setErr]               = useState('');
-  const [msg, setMsg]               = useState('');
-  const [busy, setBusy]             = useState(false);
+  const [tab, setTab] = useState<Tab>('login');
+  const [pendingEmail, setPending] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [showConf, setShowConf] = useState(false);
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const { setAuth } = useAuthStore();
 
@@ -141,11 +141,10 @@ export function AuthModal({ onClose }: Props) {
           <div className="flex border-b border-gray-800">
             {(['login', 'register'] as const).map((t) => (
               <button key={t} onClick={() => { setTab(t); clear(); }}
-                className={`flex-1 py-3 text-sm font-medium transition-colors ${
-                  tab === t
+                className={`flex-1 py-3 text-sm font-medium transition-colors ${tab === t
                     ? 'text-blue-400 border-b-2 border-blue-500'
                     : 'text-gray-500 hover:text-gray-300'
-                }`}>
+                  }`}>
                 {t === 'login' ? 'Sign In' : 'Register'}
               </button>
             ))}
@@ -296,7 +295,7 @@ export function AuthModal({ onClose }: Props) {
               </form>
 
               <div className="text-center pt-1">
-                <p className="text-gray-600 text-xs mb-1">Didn't receive a code?</p>
+                <p className="text-gray-600 text-xs mb-1">Didn&apos;t receive a code?</p>
                 <button onClick={onResend} disabled={busy}
                   className="text-blue-400 hover:text-blue-300 text-xs underline
                              underline-offset-2 disabled:opacity-50 transition-colors">
