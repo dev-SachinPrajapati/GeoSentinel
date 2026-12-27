@@ -52,6 +52,9 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 async def init_db() -> None:
     """Initialize PostGIS extension and tables."""
     import sqlalchemy
+    # Ensure models are imported so metadata is populated.
+    import models.disaster  # noqa: F401
+    import models.auth      # noqa: F401
     async with engine.begin() as conn:
         await conn.execute(sqlalchemy.text("CREATE EXTENSION IF NOT EXISTS postgis;"))
         await conn.execute(sqlalchemy.text('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";'))

@@ -107,6 +107,18 @@ def _magnitude_to_severity(mag: float) -> SeverityLevel:
     return SeverityLevel.CRITICAL
 
 
+def _extract_country(place: str | None) -> str | None:
+    """Extract country/region name from a USGS place string like '50km NE of Tokyo, Japan'."""
+    if not place:
+        return None
+    place = place.strip()
+    if not place:
+        return None
+    if "," in place:
+        return place.rsplit(",", 1)[-1].strip() or None
+    return place
+
+
 async def fetch_usgs_earthquakes(client: httpx.AsyncClient) -> list[DisasterEventCreate]:
     events: list[DisasterEventCreate] = []
     try:
@@ -311,18 +323,20 @@ _OWM_LOCATIONS: list[tuple[str, float, float]] = [
 
 
 def _wind_to_severity(w: float) -> Optional[SeverityLevel]:
-    if w >= 69.4: return SeverityLevel.CRITICAL
-    if w >= 49.4: return SeverityLevel.HIGH
-    if w >= 32.9: return SeverityLevel.MEDIUM
-    if w >= 17.2: return SeverityLevel.LOW
+    # Thresholds aligned with Saffir-Simpson (m/s) as used by tests.
+    # < 33 m/s is not surfaced as a storm event.
+    if w >= 58.0: return SeverityLevel.CRITICAL
+    if w >= 43.0: return SeverityLevel.HIGH
+    if w >= 33.0: return SeverityLevel.MEDIUM
     return None
 
 
 def _rain_to_severity(r: float) -> Optional[SeverityLevel]:
-    if r >= 50: return SeverityLevel.CRITICAL
-    if r >= 20: return SeverityLevel.HIGH
-    if r >= 10: return SeverityLevel.MEDIUM
-    if r >=  5: return SeverityLevel.LOW
+    # Thresholds (mm/h) aligned with tests.
+    if r >= 80.0: return SeverityLevel.CRITICAL
+    if r >= 40.0: return SeverityLevel.HIGH
+    if r >= 20.0: return SeverityLevel.MEDIUM
+    if r >= 15.0: return SeverityLevel.LOW
     return None
 
 

@@ -10,7 +10,7 @@ from httpx import AsyncClient, ASGITransport
 from main import app
 from services.ingestion_service import (
     _magnitude_to_severity,
-    # _extract_country,
+    _extract_country,
     _frp_to_severity,
     _wind_to_severity,
     _rain_to_severity,
@@ -23,9 +23,17 @@ from schemas.disaster import DisasterEventCreate, DisasterFilter
 
 @pytest_asyncio.fixture
 async def client():
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as ac:
+    # Ensure DB tables exist for integration tests (CI provides DATABASE_URL).
+    from db.database import init_db
+    await init_db()
+
+    # lifespan='on' ensures FastAPI lifespan runs; also keeps behavior explicit.
+    try:
+        transport = ASGITransport(app=app, raise_app_exceptions=False, lifespan="on")
+    except TypeError:
+        # Older httpx versions don't support lifespan arg.
+        transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
 
 
@@ -311,29 +319,35 @@ class TestDisastersEndpoint:
 # ── WebSocket Tests ───────────────────────────────────────────────────────────
 
 class TestWebSocket:
-    @pytest.mark.asyncio
-    async def test_connect_receives_confirmation(self, client: AsyncClient):
-        async with client.websocket_connect("/ws/disasters") as ws:
-            msg = await ws.receive_json()
-            assert msg["type"] == "connected"
-            assert "client_id" in msg["payload"]
+    def test_connect_receives_confirmation(self):
+        from starlette.testclient import TestClient
 
-    @pytest.mark.asyncio
-    async def test_subscribe_message(self, client: AsyncClient):
-        async with client.websocket_connect("/ws/disasters") as ws:
-            await ws.receive_json()  # connected msg
-            await ws.send_json({
-                "type": "subscribe",
-                "payload": {"user_lat": 35.0, "user_lon": 139.0, "alert_radius_km": 200},
-            })
-            msg = await ws.receive_json()
-            assert msg["type"] == "subscribed"
-            assert msg["payload"]["alert_radius_km"] == 200
+        with TestClient(app) as tc:
+            with tc.websocket_connect("/ws/disasters") as ws:
+                msg = ws.receive_json()
+                assert msg["type"] == "connected"
+                assert "client_id" in msg["payload"]
 
-    @pytest.mark.asyncio
-    async def test_ping_pong(self, client: AsyncClient):
-        async with client.websocket_connect("/ws/disasters") as ws:
-            await ws.receive_json()  # connected
-            await ws.send_json({"type": "ping", "payload": {}})
-            msg = await ws.receive_json()
-            assert msg["type"] == "pong"
+    def test_subscribe_message(self):
+        from starlette.testclient import TestClient
+
+        with TestClient(app) as tc:
+            with tc.websocket_connect("/ws/disasters") as ws:
+                ws.receive_json()  # connected msg
+                ws.send_json({
+                    "type": "subscribe",
+                    "payload": {"user_lat": 35.0, "user_lon": 139.0, "alert_radius_km": 200},
+                })
+                msg = ws.receive_json()
+                assert msg["type"] == "subscribed"
+                assert msg["payload"]["alert_radius_km"] == 200
+
+    def test_ping_pong(self):
+        from starlette.testclient import TestClient
+
+        with TestClient(app) as tc:
+            with tc.websocket_connect("/ws/disasters") as ws:
+                ws.receive_json()  # connected
+                ws.send_json({"type": "ping", "payload": {}})
+                msg = ws.receive_json()
+                assert msg["type"] == "pong"

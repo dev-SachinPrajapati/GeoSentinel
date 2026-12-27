@@ -47,18 +47,21 @@ async def list_disasters(
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedResponse:
-    filters = DisasterFilter(
-        types=types,
-        severities=severities,
-        country=country,
-        center_lat=center_lat,
-        center_lon=center_lon,
-        radius_km=radius_km,
-        from_dt=from_dt,
-        to_dt=to_dt,
-        limit=limit,
-        offset=offset,
-    )
+    try:
+        filters = DisasterFilter(
+            types=types,
+            severities=severities,
+            country=country,
+            center_lat=center_lat,
+            center_lon=center_lon,
+            radius_km=radius_km,
+            from_dt=from_dt,
+            to_dt=to_dt,
+            limit=limit,
+            offset=offset,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors())
     service = DisasterService(db)
     return await service.list_events(filters)
 
