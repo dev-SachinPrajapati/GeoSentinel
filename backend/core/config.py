@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     LLM_BASE_URL:        str = "http://localhost:11434/v1"  # local default (e.g. Ollama)
     LLM_MODEL:           str = "llama3.1"
     LLM_TIMEOUT_SECONDS: float = 20.0
+    LLM_JSON_MODE:       bool = False  # set true only if your local server supports response_format
 
     # ── WebSocket ─────────────────────────────────────────────────────────────
     WS_HEARTBEAT_INTERVAL: int = 30

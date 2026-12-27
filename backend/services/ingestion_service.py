@@ -730,13 +730,20 @@ async def ingest_and_broadcast(events: list[DisasterEventCreate]) -> None:
         saved = 0
         for ev in events:
             try:
-                record  = await service.create_event(ev)
+                record, created = await service.create_event_with_status(ev)
                 lat     = float(record.latitude)   # type: ignore[arg-type]
                 lon     = float(record.longitude)  # type: ignore[arg-type]
                 from schemas.disaster import DisasterEventRead
                 payload = DisasterEventRead.model_validate(record).model_dump(mode="json")
                 await manager.broadcast_event(payload)
                 await manager.send_proximity_alerts(payload, lat, lon)
+                if created:
+                    # Post-commit AI work: never block ingestion.
+                    from services.event_tasks import event_task_queue
+                    from services.summaries import generate_event_summary
+
+                    event_id = record.id
+                    event_task_queue.submit(lambda event_id=event_id: generate_event_summary(event_id))
                 saved += 1
             except Exception as exc:
                 logger.error(f"[ingest] '{ev.title}': {exc}")

@@ -129,7 +129,14 @@ async def create_disaster(
     db: AsyncSession = Depends(get_db),
 ) -> DisasterEventRead:
     service = DisasterService(db)
-    event = await service.create_event(data)
+    event, created = await service.create_event_with_status(data)
+    if created:
+        # Post-commit AI work: never block the request.
+        from services.event_tasks import event_task_queue
+        from services.summaries import generate_event_summary
+
+        event_id = event.id
+        event_task_queue.submit(lambda event_id=event_id: generate_event_summary(event_id))
     return DisasterEventRead.model_validate(event)
 
 

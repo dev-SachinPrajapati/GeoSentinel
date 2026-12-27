@@ -5,13 +5,17 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Callable, Optional, TypeVar
 
 import httpx
+from pydantic import ValidationError
 
 from core.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+Validator = Callable[[str], T]
 
 
 class LLMError(RuntimeError):
@@ -35,7 +39,7 @@ class LLMClient:
     Design constraints:
     - async only (no event-loop blocking)
     - timeout on every request
-    - exactly one retry for transient/request-shape JSON failures
+    - one retry for transport/JSON/Pydantic failures via call_json_with_retry()
     - logs latency and token usage
     - never raises secrets into logs
     """
@@ -62,6 +66,7 @@ class LLMClient:
             else float(settings.LLM_TIMEOUT_SECONDS)
         )
         self.enabled = bool(settings.LLM_ENABLED if enabled is None else enabled)
+        self.json_mode = bool(settings.LLM_JSON_MODE)
         self._transport = transport
 
     def _headers(self) -> dict[str, str]:
@@ -90,8 +95,8 @@ class LLMClient:
         local servers (Ollama, vLLM, LM Studio, llama.cpp). API key is optional
         for local servers that do not require authentication.
 
-        Retries once on transient network/timeout/5xx/invalid-JSON failures.
-        Caller is responsible for Pydantic validation and domain-level fallback.
+        Makes a single bounded HTTP attempt; use call_json_with_retry() for the
+        one-retry + Pydantic validation policy.
         """
         if not self.enabled:
             raise LLMError("LLM is disabled (LLM_ENABLED=false)")
@@ -100,52 +105,43 @@ class LLMClient:
             "model": self.model,
             "temperature": temperature,
             "max_tokens": max_tokens,
-            "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
         }
+        if self.json_mode:
+            payload["response_format"] = {"type": "json_object"}
 
-        last_error: Optional[Exception] = None
-        for attempt in range(2):  # 1 attempt + 1 retry
-            started = time.perf_counter()
-            try:
-                response = await self._post(payload)
-                latency_ms = int((time.perf_counter() - started) * 1000)
-                parsed = self._parse_response(response, latency_ms=latency_ms)
-                logger.info(
-                    "llm.complete ok model=%s latency_ms=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s attempt=%s",
-                    parsed.model,
-                    parsed.latency_ms,
-                    parsed.prompt_tokens,
-                    parsed.completion_tokens,
-                    parsed.total_tokens,
-                    attempt + 1,
-                )
-                return parsed
-            except (
-                LLMError,
-                httpx.TimeoutException,
-                httpx.NetworkError,
-                httpx.HTTPStatusError,
-                json.JSONDecodeError,
-            ) as exc:
-                last_error = exc
-                latency_ms = int((time.perf_counter() - started) * 1000)
-                logger.warning(
-                    "llm.complete failed attempt=%s latency_ms=%s error=%s",
-                    attempt + 1,
-                    latency_ms,
-                    type(exc).__name__,
-                )
-                if attempt == 0:
-                    await asyncio.sleep(0.25)
-                    continue
-                break
-
-        assert last_error is not None
-        raise LLMError(f"LLM request failed after retry: {type(last_error).__name__}") from last_error
+        started = time.perf_counter()
+        try:
+            response = await self._post(payload)
+            parsed = self._parse_response(response, latency_ms=int((time.perf_counter() - started) * 1000))
+            logger.info(
+                "llm.complete ok model=%s latency_ms=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s",
+                parsed.model,
+                parsed.latency_ms,
+                parsed.prompt_tokens,
+                parsed.completion_tokens,
+                parsed.total_tokens,
+            )
+            return parsed
+        except (
+            LLMError,
+            httpx.TimeoutException,
+            httpx.NetworkError,
+            httpx.HTTPStatusError,
+            json.JSONDecodeError,
+        ) as exc:
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            logger.warning(
+                "llm.complete failed latency_ms=%s error=%s",
+                latency_ms,
+                type(exc).__name__,
+            )
+            if isinstance(exc, LLMError):
+                raise
+            raise LLMError(f"LLM request failed: {type(exc).__name__}") from exc
 
     async def _post(self, payload: dict[str, Any]) -> httpx.Response:
         timeout = httpx.Timeout(self.timeout_seconds)
@@ -198,3 +194,56 @@ def _as_int_or_none(value: Any) -> Optional[int]:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+async def call_json_with_retry(
+    client: Any,
+    *,
+    system_prompt: str,
+    user_prompt: str,
+    validator: Validator[T],
+    max_tokens: int = 500,
+    temperature: float = 0.2,
+) -> tuple[T, LLMResponse]:
+    """Call a client with exactly one retry on transport/JSON/validation errors.
+
+    The validator receives raw JSON text and must raise on invalid output.
+    Both real LLMClient and FakeLLMClient use this same retry policy.
+    """
+    last_error: Optional[Exception] = None
+    for attempt in range(2):  # initial + 1 retry
+        try:
+            resp: LLMResponse = await client.complete_json(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            parsed = validator(resp.content)
+            logger.info(
+                "llm.validated feature=json attempt=%s model=%s latency_ms=%s total_tokens=%s",
+                attempt + 1,
+                resp.model,
+                resp.latency_ms,
+                resp.total_tokens,
+            )
+            return parsed, resp
+        except (
+            LLMError,
+            ValidationError,
+            ValueError,
+            json.JSONDecodeError,
+            httpx.HTTPError,
+        ) as exc:
+            last_error = exc
+            logger.warning(
+                "llm.attempt_failed attempt=%s error=%s",
+                attempt + 1,
+                type(exc).__name__,
+            )
+            if attempt == 0:
+                await asyncio.sleep(0.1)
+                continue
+            break
+    assert last_error is not None
+    raise LLMError(f"LLM failed after retry: {type(last_error).__name__}") from last_error

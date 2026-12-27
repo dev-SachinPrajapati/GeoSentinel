@@ -140,6 +140,7 @@ import models.auth  # noqa: F401  ← ensures auth_users / auth_otps are created
 from routers.disasters import router as disasters_router
 from routers.websocket  import router as websocket_router
 from routers.auth       import router as auth_router
+from routers.summaries  import router as summaries_router
 
 from schemas.disaster import HealthResponse
 from services.ingestion_service import ingestion_loop
@@ -157,8 +158,14 @@ limiter  = Limiter(key_func=get_remote_address)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Disaster Monitor API")
-    await init_db()           # creates disaster_events + auth_users + auth_otps
+    await init_db()           # creates disaster_events + auth_users + auth_otps + AI tables
     logger.info("Database initialized")
+
+    # Post-commit AI work queue (summary generation). Never blocks ingestion.
+    from services.event_tasks import event_task_queue
+
+    await event_task_queue.start()
+
     task = asyncio.create_task(ingestion_loop())
     logger.info("Ingestion loop started")
     yield
@@ -167,6 +174,7 @@ async def lifespan(app: FastAPI):
         await task
     except asyncio.CancelledError:
         pass
+    await event_task_queue.stop()
     logger.info("Shutdown complete")
 
 
@@ -202,6 +210,7 @@ async def timing(request: Request, call_next: Callable[..., Any]) -> Any:
 # ── Routers ───────────────────────────────────────────────────────────────────
 app.include_router(auth_router)       # /api/v1/auth/*
 app.include_router(disasters_router)  # /api/v1/disasters/*
+app.include_router(summaries_router)  # /api/v1/alerts/{event_id}/summary
 app.include_router(websocket_router)  # /ws/disasters
 
 

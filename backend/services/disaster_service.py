@@ -27,10 +27,20 @@ class DisasterService:
     # ── Create ──────────────────────────────────────────────────────────────
 
     async def create_event(self, data: DisasterEventCreate) -> DisasterEvent:
+        event, _created = await self.create_event_with_status(data)
+        return event
+
+    async def create_event_with_status(
+        self, data: DisasterEventCreate
+    ) -> tuple[DisasterEvent, bool]:
+        """Create event and report whether it was newly inserted.
+
+        Returns (event, created). Deduplicated events return (existing, False).
+        """
         if data.external_id:
             existing = await self._get_by_external_id(data.external_id)
             if existing:
-                return existing
+                return existing, False
 
         event = DisasterEvent(
             external_id=data.external_id,
@@ -50,7 +60,7 @@ class DisasterService:
         self.db.add(event)
         await self.db.commit()
         await self.db.refresh(event)
-        return event
+        return event, True
 
     async def _get_by_external_id(self, external_id: str) -> Optional[DisasterEvent]:
         result = await self.db.execute(
