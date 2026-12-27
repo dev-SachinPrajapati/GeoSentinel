@@ -142,6 +142,7 @@ from routers.websocket  import router as websocket_router
 from routers.auth       import router as auth_router
 from routers.summaries  import router as summaries_router
 from routers.subscriptions import router as subscriptions_router
+from routers.briefings   import router as briefings_router
 
 from schemas.disaster import HealthResponse
 from services.ingestion_service import ingestion_loop
@@ -161,14 +162,17 @@ async def lifespan(app: FastAPI):
     await init_db()           # creates disaster_events + auth_users + auth_otps + AI tables
     logger.info("Database initialized")
 
-    # Post-commit AI work queue (summary generation). Never blocks ingestion.
+    # Post-commit AI work queue (summaries + subscription matching). Never blocks ingestion.
     from services.event_tasks import event_task_queue
+    from services.briefing_scheduler import briefing_scheduler
 
     await event_task_queue.start()
+    await briefing_scheduler.start()
 
     task = asyncio.create_task(ingestion_loop())
     logger.info("Ingestion loop started")
     yield
+    await briefing_scheduler.stop()
     task.cancel()
     try:
         await task
@@ -212,6 +216,7 @@ app.include_router(auth_router)       # /api/v1/auth/*
 app.include_router(disasters_router)  # /api/v1/disasters/*
 app.include_router(summaries_router)      # /api/v1/alerts/{event_id}/summary
 app.include_router(subscriptions_router)  # /api/v1/subscriptions/*
+app.include_router(briefings_router)      # /api/v1/briefings/*
 app.include_router(websocket_router)  # /ws/disasters
 
 

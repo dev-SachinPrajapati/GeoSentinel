@@ -71,6 +71,14 @@ class Settings(BaseSettings):
     SUBSCRIPTION_MAX_ACTIVE: int = 20
     SUBSCRIPTION_DEFAULT_RADIUS_KM: float = 50.0
 
+    # ── Daily situation briefing ───────────────────────────────────────────────
+    # In-process async scheduler; disable and call POST /api/v1/briefings/generate
+    # from an external cron job if you prefer.
+    BRIEFING_ENABLED: bool = True
+    BRIEFING_HOUR_UTC: int = 6
+    BRIEFING_LOOKBACK_HOURS: int = 24
+    BRIEFING_GENERATE_RATE_LIMIT: str = "5/minute"
+
     # ── WebSocket ─────────────────────────────────────────────────────────────
     WS_HEARTBEAT_INTERVAL: int = 30
 
