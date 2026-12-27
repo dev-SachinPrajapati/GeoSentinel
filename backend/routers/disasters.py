@@ -14,9 +14,16 @@ IMPORTANT — why this file was rewritten:
 from datetime import datetime
 from typing import Optional
 from uuid import UUID
+import json
 from pydantic import ValidationError
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
+
+try:
+    from pydantic_core import ValidationError as PydanticCoreValidationError
+except Exception:  # pragma: no cover
+    PydanticCoreValidationError = ValidationError
+
 
 from db.database import get_db
 from models.disaster import DisasterType, SeverityLevel
@@ -60,8 +67,11 @@ async def list_disasters(
             limit=limit,
             offset=offset,
         )
-    except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=exc.errors())
+    except Exception as exc:
+        # Treat any filter-construction error as a request validation error (422).
+        # This keeps API behavior consistent (e.g. radius_km requires center coords).
+        msg = str(exc)
+        raise HTTPException(status_code=422, detail=[{"loc": ["query"], "msg": msg, "type": "value_error"}])
     service = DisasterService(db)
     return await service.list_events(filters)
 
