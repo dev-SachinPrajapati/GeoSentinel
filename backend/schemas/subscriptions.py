@@ -21,7 +21,8 @@ class SubscriptionDraft(BaseModel):
     location: str = Field(..., min_length=1, max_length=150)
     hazard_types: list[DisasterType] = Field(..., min_length=1, max_length=5)
     min_severity: SeverityLevel
-    radius_km: Optional[float] = Field(default=None, ge=1, le=500)
+    # Bounds are enforced deterministically in _normalize_bounds(), not by the LLM.
+    radius_km: Optional[float] = Field(default=None, gt=0)
 
     @field_validator("hazard_types", mode="before")
     @classmethod

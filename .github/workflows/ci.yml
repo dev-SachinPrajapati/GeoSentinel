@@ -51,6 +51,8 @@ jobs:
           SECRET_KEY: test-secret-key-ci
           ENVIRONMENT: test
           DEBUG: "true"
+          LLM_ENABLED: "false"
+          BRIEFING_ENABLED: "false"
         run: pytest tests/ -v --cov=. --cov-report=xml
 
       - name: Upload coverage

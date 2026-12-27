@@ -69,8 +69,12 @@ def _build_prompts(text: str) -> tuple[str, str]:
         "If no severity is stated, choose low. If no radius is stated, set radius_km to null.\n\n"
         + UNTRUSTED_DATA_RULES
     )
-    # Escape '<' so user text can never forge or break the data delimiter.
-    safe_text = text.replace("\x00", "").replace("<", "\\u003c")
+    # Escape angle brackets so user text can never forge or break the data delimiter.
+    safe_text = (
+        text.replace("\x00", "")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+    )
     user_prompt = (
         "Parse this alert preference.\n"
         "<untrusted_subscription_request>\n"

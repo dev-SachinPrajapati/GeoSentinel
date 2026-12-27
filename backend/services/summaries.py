@@ -65,8 +65,12 @@ def _build_prompts(event: DisasterEvent) -> tuple[str, str]:
         "occurred_at": event.occurred_at.isoformat() if event.occurred_at else None,
         "source": _safe_text(event.source, limit=120),
     }
-    # Escape '<' so feed text can never forge or break the data delimiter.
-    safe_json = json.dumps(payload, ensure_ascii=False, indent=2).replace("<", "\\u003c")
+    # Escape angle brackets so feed text can never forge or break the data delimiter.
+    safe_json = (
+        json.dumps(payload, ensure_ascii=False, indent=2)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+    )
     user_prompt = (
         "Create a public alert summary for this event.\n"
         "<untrusted_event_data>\n"

@@ -33,7 +33,8 @@ def _window(end: Optional[datetime] = None, hours: Optional[int] = None):
     window_end = end or datetime.now(timezone.utc)
     if window_end.tzinfo is None:
         window_end = window_end.replace(tzinfo=timezone.utc)
-    return window_end, window_end - timedelta(hours=window_hours), window_hours
+    window_start = window_end - timedelta(hours=window_hours)
+    return window_start, window_end, window_hours
 
 
 async def _collect_digest(
@@ -55,8 +56,8 @@ async def _collect_digest(
         by_type = {t.value: 0 for t in DisasterType}
         by_severity = {s.value: 0 for s in SeverityLevel}
         for row in grouped.mappings().all():
-            dtype = getattr(row["type"], "value", str(row["type"]))
-            sev = getattr(row["severity"], "value", str(row["severity"]))
+            dtype = str(getattr(row["type"], "value", row["type"])).strip().lower()
+            sev = str(getattr(row["severity"], "value", row["severity"])).strip().lower()
             if dtype in by_type:
                 by_type[dtype] += int(row["cnt"])
             if sev in by_severity:
@@ -87,7 +88,7 @@ async def _collect_digest(
                 SELECT id, title, type, severity, country, region, occurred_at, source
                 FROM disaster_events
                 WHERE occurred_at >= :start AND occurred_at < :end
-                ORDER BY CASE severity
+                ORDER BY CASE lower(severity::text)
                            WHEN 'critical' THEN 4 WHEN 'high' THEN 3
                            WHEN 'medium' THEN 2 ELSE 1 END DESC,
                          occurred_at DESC
@@ -100,8 +101,8 @@ async def _collect_digest(
             {
                 "id": str(row["id"]),
                 "title": _safe_text(row["title"], limit=120),
-                "type": getattr(row["type"], "value", str(row["type"])),
-                "severity": getattr(row["severity"], "value", str(row["severity"])),
+                "type": str(getattr(row["type"], "value", row["type"])).strip().lower(),
+                "severity": str(getattr(row["severity"], "value", row["severity"])).strip().lower(),
                 "country": _safe_text(row["country"], limit=100) or None,
                 "region": _safe_text(row["region"], limit=150) or None,
                 "occurred_at": row["occurred_at"].isoformat(),
@@ -135,8 +136,8 @@ def _build_prompts(digest: str) -> tuple[str, str]:
         "markdown, or extra keys.\n\n"
         + UNTRUSTED_DATA_RULES
     )
-    # Escape '<' so event titles in the digest cannot forge the data delimiter.
-    safe_digest = digest.replace("<", "\\u003c")
+    # Escape angle brackets so event titles cannot forge the data delimiter.
+    safe_digest = digest.replace("<", "\\u003c").replace(">", "\\u003e")
     user_prompt = (
         "Write the daily situation briefing from this computed summary.\n"
         "<untrusted_briefing_data>\n"
