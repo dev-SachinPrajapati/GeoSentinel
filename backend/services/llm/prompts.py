@@ -5,6 +5,8 @@ way that should invalidate cached/stored generations.
 """
 
 PROMPT_VERSION = "2026-05-13-v1"
+SUBSCRIPTION_PROMPT_VERSION = "2026-05-13-v1"
+BRIEFING_PROMPT_VERSION = "2026-05-13-v1"
 
 # Prompt-injection guardrail: feed/event/user text is untrusted data.
 UNTRUSTED_DATA_RULES = """\

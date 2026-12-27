@@ -127,11 +127,11 @@ from typing import Any, Callable
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
 from core.config import get_settings
+from core.limiter import limiter
 from db.database import init_db
 
 # Import auth models BEFORE init_db so SQLAlchemy registers their tables
@@ -141,6 +141,7 @@ from routers.disasters import router as disasters_router
 from routers.websocket  import router as websocket_router
 from routers.auth       import router as auth_router
 from routers.summaries  import router as summaries_router
+from routers.subscriptions import router as subscriptions_router
 
 from schemas.disaster import HealthResponse
 from services.ingestion_service import ingestion_loop
@@ -152,7 +153,6 @@ logging.basicConfig(
 )
 logger   = logging.getLogger(__name__)
 settings = get_settings()
-limiter  = Limiter(key_func=get_remote_address)
 
 
 @asynccontextmanager
@@ -210,7 +210,8 @@ async def timing(request: Request, call_next: Callable[..., Any]) -> Any:
 # ── Routers ───────────────────────────────────────────────────────────────────
 app.include_router(auth_router)       # /api/v1/auth/*
 app.include_router(disasters_router)  # /api/v1/disasters/*
-app.include_router(summaries_router)  # /api/v1/alerts/{event_id}/summary
+app.include_router(summaries_router)      # /api/v1/alerts/{event_id}/summary
+app.include_router(subscriptions_router)  # /api/v1/subscriptions/*
 app.include_router(websocket_router)  # /ws/disasters
 
 

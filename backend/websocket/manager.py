@@ -18,6 +18,7 @@ class ConnectedClient:
     """Represents a single WebSocket connection with optional geo-subscription."""
     id: UUID
     websocket: WebSocket
+    user_id: Optional[str] = None  # set only from a verified JWT
     connected_at: datetime = field(default_factory=datetime.utcnow)
     # Optional: client's location for proximity alerts
     user_lat: Optional[float] = None
@@ -57,6 +58,13 @@ class ConnectionManager:
         async with self._lock:
             self._clients.pop(client_id, None)
         logger.info(f"WebSocket disconnected: {client_id} | Total: {self.active_count}")
+
+    async def set_user_id(self, client_id: UUID, user_id: str) -> None:
+        """Bind a verified JWT subject to a connected client."""
+        async with self._lock:
+            client = self._clients.get(client_id)
+            if client:
+                client.user_id = user_id
 
     async def update_subscription(
         self, client_id: UUID, payload: WSSubscribePayload
@@ -147,6 +155,31 @@ class ConnectionManager:
             payload={"server_time": datetime.utcnow().isoformat()},
         )
         await self.broadcast(msg)
+
+    async def send_to_user(self, user_id: str, message: WSMessage) -> int:
+        """Best-effort targeted delivery to all authenticated sockets for a user.
+
+        Process-local only: with multiple uvicorn workers, notifications are
+        still persisted in the DB and available via REST on every worker.
+        """
+        async with self._lock:
+            clients = [c for c in self._clients.values() if c.user_id == user_id]
+        if not clients:
+            return 0
+        payload = message.model_dump_json()
+        sent = 0
+        dead = []
+        for client in clients:
+            try:
+                await client.websocket.send_text(payload)
+                sent += 1
+            except Exception:
+                dead.append(client.id)
+        if dead:
+            async with self._lock:
+                for cid in dead:
+                    self._clients.pop(cid, None)
+        return sent
 
     async def send_to_client(self, client_id: UUID, message: WSMessage) -> bool:
         async with self._lock:

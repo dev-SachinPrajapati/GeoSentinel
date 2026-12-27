@@ -739,11 +739,9 @@ async def ingest_and_broadcast(events: list[DisasterEventCreate]) -> None:
                 await manager.send_proximity_alerts(payload, lat, lon)
                 if created:
                     # Post-commit AI work: never block ingestion.
-                    from services.event_tasks import event_task_queue
-                    from services.summaries import generate_event_summary
+                    from services.event_hooks import enqueue_event_ai_tasks
 
-                    event_id = record.id
-                    event_task_queue.submit(lambda event_id=event_id: generate_event_summary(event_id))
+                    enqueue_event_ai_tasks(record.id)
                 saved += 1
             except Exception as exc:
                 logger.error(f"[ingest] '{ev.title}': {exc}")

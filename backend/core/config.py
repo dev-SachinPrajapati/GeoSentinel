@@ -60,6 +60,17 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: float = 20.0
     LLM_JSON_MODE:       bool = False  # set true only if your local server supports response_format
 
+    # ── Subscriptions / forward geocoding ──────────────────────────────────────
+    # No paid API required. Point GEOCODER_BASE_URL at public Nominatim or a
+    # self-hosted Nominatim/Photon endpoint; set a contact User-Agent.
+    GEOCODER_BASE_URL: str = "https://nominatim.openstreetmap.org"
+    GEOCODER_USER_AGENT: str = "GeoSentinel/1.0 (local-development)"
+    GEOCODER_TIMEOUT_SECONDS: float = 10.0
+    GEOCODER_MIN_INTERVAL_SECONDS: float = 1.0  # Nominatim usage policy
+    SUBSCRIPTION_PARSE_RATE_LIMIT: str = "10/minute"
+    SUBSCRIPTION_MAX_ACTIVE: int = 20
+    SUBSCRIPTION_DEFAULT_RADIUS_KM: float = 50.0
+
     # ── WebSocket ─────────────────────────────────────────────────────────────
     WS_HEARTBEAT_INTERVAL: int = 30
 

@@ -55,6 +55,7 @@ async def init_db() -> None:
 
     from db.migrations.runner import run_migrations
     from db.migrations.versions import _0001_alert_summaries as m0001_alert_summaries
+    from db.migrations.versions import _0002_subscriptions as m0002_subscriptions
 
     # Import model modules so Base.metadata knows about ORM tables.
     import models.disaster  # noqa: F401
@@ -68,5 +69,6 @@ async def init_db() -> None:
             conn,
             [
                 ("0001_alert_summaries", m0001_alert_summaries.upgrade),
+                ("0002_subscriptions", m0002_subscriptions.upgrade),
             ],
         )
