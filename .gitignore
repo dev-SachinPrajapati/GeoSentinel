@@ -16,6 +16,8 @@ out/
 .env.local
 .env.*
 .env
+!.env.example
+!backend/.env.example
 
 # Docker
 *.log

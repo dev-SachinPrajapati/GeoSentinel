@@ -48,6 +48,17 @@ class Settings(BaseSettings):
         "https://tsunami.gov/events/xml/PHEBAtom.xml",
     ]
 
+    # ── LLM (AI features) ─────────────────────────────────────────────────────
+    # All LLM calls are async, timeout-bounded, and retried once. When disabled
+    # or misconfigured, features fall back to deterministic templates.
+    # Uses the OpenAI-compatible chat-completions format, which most local LLM
+    # servers also support (Ollama, vLLM, LM Studio, llama.cpp, etc.).
+    LLM_ENABLED:         bool = False
+    LLM_API_KEY:         str = ""   # optional for local servers; never commit real keys
+    LLM_BASE_URL:        str = "http://localhost:11434/v1"  # local default (e.g. Ollama)
+    LLM_MODEL:           str = "llama3.1"
+    LLM_TIMEOUT_SECONDS: float = 20.0
+
     # ── WebSocket ─────────────────────────────────────────────────────────────
     WS_HEARTBEAT_INTERVAL: int = 30
 
